@@ -32,12 +32,15 @@ echo "== GitHub release (Mac download + updates)"
 PREV="$(gh release list --repo "$REPO" --limit 100 --json tagName --jq '.[].tagName' | grep "^v$VERSION-" | head -1 || true)"
 SEEN="$( [ -n "$PREV" ] && gh release view "$PREV" --repo "$REPO" --json body --jq .body | grep '^- ' || true)"
 ALL="$(grep '^- ' "$NOTES")"
+# Lines before the first bullet are a short hello, shown above the list.
+INTRO="$(awk '/^- /{exit} NF' "$NOTES")"
 if [ -z "$SEEN" ]; then
   BODY="$(printf "## What's new in %s\n\n%s" "$VERSION" "$ALL")"
 else
   FRESH="$(grep -vxF -f <(printf '%s\n' "$SEEN") <<<"$ALL" || true)"
   BODY="$(printf "## New in this build\n\n%s\n\n<details><summary>Everything in %s</summary>\n\n%s\n\n</details>" "${FRESH:-Small fixes.}" "$VERSION" "$ALL")"
 fi
+[ -n "$INTRO" ] && BODY="$(printf "%s\n\n%s" "$INTRO" "$BODY")"
 # Friends only need the .dmg: say so first, with a direct link, and label the other files
 # (labels change what the page shows, not the download address every Mac's updater uses).
 MIN="$(defaults read "$OUT/YMCA Booker.app/Contents/Info.plist" LSMinimumSystemVersion)"

@@ -41,6 +41,22 @@ final class CloudRecordsTests: XCTestCase {
         CloudStore.shared.build(s).map(\.record).filter { $0.recordType == type }
     }
 
+    /// A retry status is a new Opening record (so the phone alerts) that the
+    /// phone doesn't list as another booking window; old notices drop off.
+    func testRetryNoticesAlertWithoutJoiningTheHistory() throws {
+        var s = snapshot()
+        s.log[0].notices = [.init(at: Date(), text: "⏳ Still not booked after 20 tries in 10 min."),
+                            .init(at: Date().addingTimeInterval(-4 * 86400), text: "old")]
+        let recs = records(s, "Opening")
+        XCTAssertEqual(recs.count, 2)
+        let notice = try XCTUnwrap(recs.first { ($0["alertId"] as? String)?.hasSuffix("-r0") == true })
+        XCTAssertEqual(notice["verdict"] as? String, "⏳ Still not booked after 20 tries in 10 min.")
+        XCTAssertEqual(notice["className"] as? String, "BODYPUMP")
+        XCTAssertEqual(notice["alertId"] as? String, "\(s.log[0].id.uuidString)-r0")
+        XCTAssertNil(Cloud.Opening(notice))
+        XCTAssertEqual(recs.compactMap(Cloud.Opening.init).count, 1)
+    }
+
     func testPicksSkipsAndScheduleRoundTrip() throws {
         let p = ClassPick(occurrenceId: 401, name: "BODYCOMBAT", occursAt: occursAt,
                           openAt: occursAt.addingTimeInterval(-167 * 3600), branchId: 1388, room: "", trainer: "Sam")

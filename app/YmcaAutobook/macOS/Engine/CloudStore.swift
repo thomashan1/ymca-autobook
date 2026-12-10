@@ -331,6 +331,17 @@ actor CloudStore {
             // even when iCloud delivers the push twice.
             f["alertId"] = e.id.uuidString as NSString
             add("Opening", e.id.uuidString, f)
+            // Each retry status is its own Opening record, because the phone's
+            // alert fires on a new one. No classKey, so phones (old builds too)
+            // don't list it as another booking window, only show the banner.
+            for (k, n) in (e.notices ?? []).enumerated() where n.at > Date().addingTimeInterval(-3 * 86400) {
+                let name = "\(e.id.uuidString)-r\(k)"
+                add("Opening", name, [
+                    "className": e.className as NSString, "verdict": n.text as NSString,
+                    "occursAt": e.occursAt as NSDate, "openAt": e.openAt as NSDate,
+                    "alertId": name as NSString,
+                ])
+            }
         }
         for st in s.stats {
             var f: [String: CKRecordValue?] = [:]

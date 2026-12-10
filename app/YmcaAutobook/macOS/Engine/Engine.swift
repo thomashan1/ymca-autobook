@@ -940,9 +940,16 @@ final class Engine: ObservableObject {
         // and Week view come from it) rather than after the follow-up reads and
         // the re-plan ~5 minutes later.
         Task { await pushToCloud() }
-        for e in entries where e.booking != nil {
+        let retrying = Set(group.indices.filter {
+            entries[$0].booking?.booked == false && entries[$0].atOpen?.isFull != true && !watchOnly
+        })
+        for i in retrying {
+            let o = group[i], id = entries[i].id
+            Task { await keepTrying(o, entryId: id) }
+        }
+        for (i, e) in entries.enumerated() where e.booking != nil {
             Notifier.post("\(e.booking!.booked ? "✅" : "❌") \(e.className) · \(e.occursAt.formatted(.dateTime.weekday().month().day()))",
-                          e.booking!.outcome)
+                          e.booking!.outcome + (retrying.contains(i) ? ". Still trying every 30 s." : ""))
         }
 
         // Watch it fill: every 3 s for the first minute, then +2 m and +5 m. These
@@ -1018,6 +1025,13 @@ final class Engine: ObservableObject {
             } catch {
                 log.attempts.append(.init(sentAt: Date(), repliedAt: nil, result: error.localizedDescription))
                 if case FisikalClient.Failure.sessionExpired = error { _ = try? await FisikalClient.shared.ensureSession() }
+                // No answer isn't a no: a slow YMCA can book the seat and time out
+                // the reply (BODYPUMP 12/17, 12/10). Look before trying again.
+                else if await joined(o) {
+                    log.booked = true
+                    log.outcome = "Booked by your Mac (the YMCA was slow to answer)"
+                    return log
+                }
                 try? await Task.sleep(nanoseconds: 300_000_000)
                 continue
             }
@@ -1052,10 +1066,19 @@ final class Engine: ObservableObject {
             // "Not open yet" (our clock a hair ahead of theirs) or something unknown: brief pause, retry.
             try? await Task.sleep(nanoseconds: types.isDisjoint(with: retryable) ? 1_000_000_000 : 250_000_000)
         }
+        if await joined(o) {   // a try that errored may still have landed
+            log.booked = true
+            log.outcome = "Booked by your Mac (the YMCA was slow to answer)"
+            return log
+        }
         log.outcome = o.occurrence.isRescheduled
             ? "not booked — \(Occurrence.rescheduledReason)"
             : "not booked — gave up after \(log.attempts.count) attempts (last: \(log.attempts.last?.result ?? "?"))"
         return log
+    }
+
+    private nonisolated static func joined(_ o: Opening) async -> Bool {
+        await sample(o, index: 0).1?.isJoined == true
     }
 
     /// One fresh read of a single occurrence, the way a booking would read it first.
@@ -1080,9 +1103,63 @@ final class Engine: ObservableObject {
 
     private func record(_ entries: [ShadowEntry]) {
         for e in entries {
-            if let i = log.firstIndex(where: { $0.id == e.id }) { log[i] = e } else { log.append(e) }
+            if let i = log.firstIndex(where: { $0.id == e.id }) { log[i] = Self.merged(e, over: log[i]) } else { log.append(e) }
         }
         Store.save(shadowLog: log)
+    }
+
+    /// The opening's own follow-up reads rewrite its entry for five minutes; a
+    /// background retry may have won the seat meanwhile, and that must stay.
+    nonisolated static func merged(_ new: ShadowEntry, over old: ShadowEntry) -> ShadowEntry {
+        guard old.booking?.booked == true, new.booking?.booked != true else { return new }
+        var e = new
+        e.booking = old.booking
+        return e
+    }
+
+    // MARK: Retrying after a failed opening
+
+    /// How long to wait before the next background try: every 30 s for the first
+    /// 10 minutes (classes fill in 30-60 s, so a quick retry can still win), every
+    /// 5 minutes for the next two hours, then every 30 minutes until the class.
+    nonisolated static func retryDelay(sinceOpen t: TimeInterval) -> TimeInterval {
+        t < 600 ? 30 : t < 2 * 3600 ? 300 : 1800
+    }
+
+    /// After a failed opening, keep trying quietly: a slow or erroring YMCA at the
+    /// opening second shouldn't cost the class (friends' Macs have no GitHub
+    /// backup). Stops when the seat is ours, the class is full, or it starts.
+    private func keepTrying(_ o: Opening, entryId: UUID) async {
+        var tries = 0
+        while true {
+            await sleep(until: Date().addingTimeInterval(Self.retryDelay(sinceOpen: Date().timeIntervalSince(o.openAt))))
+            guard o.occurrence.occursAt > Date(), !WatchOnly.isOn else { return }
+            while isFiring { await sleep(until: Date().addingTimeInterval(5)) }   // never compete with an opening
+            guard let s = await Self.sample(o, index: 0).1 else { continue }      // YMCA still unreachable
+            if s.isJoined { return retryWon(o, entryId: entryId, nil, tries: tries) }
+            if s.isFull { return }
+            tries += 1
+            let r = await Self.book(o)
+            if r.booked { return retryWon(o, entryId: entryId, r, tries: tries) }
+        }
+    }
+
+    private func retryWon(_ o: Opening, entryId: UUID, _ r: ShadowEntry.BookingLog?, tries: Int) {
+        let mins = max(1, Int(Date().timeIntervalSince(o.openAt) / 60))
+        let outcome = "Booked by your Mac on a later try, \(mins) min after booking opened"
+        if let i = log.firstIndex(where: { $0.id == entryId }) {
+            var e = log[i]
+            var b = e.booking ?? ShadowEntry.BookingLog()
+            b.attempts += r?.attempts ?? []
+            b.booked = true
+            b.outcome = outcome
+            e.booking = b
+            log[i] = e
+            Store.save(shadowLog: log)
+        }
+        noteBooked([(o.occurrence, o.klass.locationIds.first ?? 0)])
+        Notifier.post("✅ \(o.klass.name) · \(o.occurrence.occursAt.formatted(.dateTime.weekday().month().day()))", outcome)
+        pushToCloudSoon()
     }
 
     private func sleep(until date: Date) async {

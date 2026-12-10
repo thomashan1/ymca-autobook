@@ -309,4 +309,27 @@ final class BookingActivityTests: XCTestCase {
         XCTAssertEqual(Occurrence(["id": 1, "occurs_at": "2026-12-03T10:15:00-08:00", "status": "Scheduled"])?.isRescheduled, false)
     }
 }
+
+/// After a failed opening the Mac keeps trying in the background.
+final class BookingRetryTests: XCTestCase {
+    func testRetryPace() {
+        XCTAssertEqual(Engine.retryDelay(sinceOpen: 5), 30)
+        XCTAssertEqual(Engine.retryDelay(sinceOpen: 599), 30)
+        XCTAssertEqual(Engine.retryDelay(sinceOpen: 600), 300)
+        XCTAssertEqual(Engine.retryDelay(sinceOpen: 3 * 3600), 1800)
+    }
+
+    func testOpeningFollowUpsKeepASeatARetryWon() {
+        let at = Date()
+        var won = ShadowEntry(classKey: "k", className: "BODYPUMP", occurrenceId: 1, occursAt: at, openAt: at, away: false)
+        var b = ShadowEntry.BookingLog(); b.booked = true; b.outcome = "Booked by your Mac on a later try"
+        won.booking = b
+        var stale = won
+        var failed = ShadowEntry.BookingLog(); failed.outcome = "not booked — gave up"
+        stale.booking = failed
+        XCTAssertEqual(Engine.merged(stale, over: won).booking?.booked, true)
+        XCTAssertEqual(Engine.merged(won, over: stale).booking?.booked, true)
+        XCTAssertEqual(Engine.merged(stale, over: stale).booking?.booked, false)
+    }
+}
 #endif

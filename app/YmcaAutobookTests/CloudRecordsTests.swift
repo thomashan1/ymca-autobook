@@ -51,7 +51,7 @@ final class CloudRecordsTests: XCTestCase {
         XCTAssertEqual(recs.count, 2)
         let notice = try XCTUnwrap(recs.first { ($0["alertId"] as? String)?.hasSuffix("-r0") == true })
         XCTAssertEqual(notice["verdict"] as? String, "⏳ Still not booked after 20 tries in 10 min.")
-        XCTAssertEqual(notice["className"] as? String, "BODYPUMP")
+        XCTAssertEqual(notice["className"] as? String, "BODYPUMP · \(Engine.shortDay(s.log[0].occursAt))")
         XCTAssertEqual(notice["alertId"] as? String, "\(s.log[0].id.uuidString)-r0")
         XCTAssertNil(Cloud.Opening(notice))
         XCTAssertEqual(recs.compactMap(Cloud.Opening.init).count, 1)

@@ -319,11 +319,15 @@ final class BookingRetryTests: XCTestCase {
         XCTAssertEqual(Engine.retryDelay(sinceOpen: 3 * 3600), 1800)
     }
 
-    func testRetryStatusWords() {
-        XCTAssertEqual(Engine.retryStatus(tries: 20, sinceOpen: 601, pace: 300),
-                       "⏳ Still not booked after 20 tries in 10 min. Now trying every 5 min until you're in, it's full or it starts.")
-        XCTAssertEqual(Engine.retryStatus(tries: 1, sinceOpen: 7201, pace: 1800),
-                       "⏳ Still not booked after 1 try in 2 h. Now trying every 30 min until you're in, it's full or it starts.")
+    func testRetryingAlertWords() {
+        var timedOut = ShadowEntry.BookingLog()
+        timedOut.attempts = [.init(sentAt: Date(), repliedAt: nil, result: "The request timed out.")]
+        XCTAssertEqual(Engine.retryingAlert(timedOut, day: "Thu 12/17", rescheduled: false),
+                       "❌ Couldn't book Thu 12/17 when it opened (the YMCA didn't answer). Your Mac will keep trying until you're in.")
+        var refused = ShadowEntry.BookingLog()
+        refused.attempts = [.init(sentAt: Date(), repliedAt: Date(), result: "HTTP 422")]
+        XCTAssertTrue(Engine.retryingAlert(refused, day: "Thu 12/17", rescheduled: false).contains("(the YMCA said no)"))
+        XCTAssertTrue(Engine.retryingAlert(refused, day: "Thu 12/17", rescheduled: true).contains("isn't taking bookings"))
     }
 
     func testOpeningFollowUpsKeepASeatARetryWon() {

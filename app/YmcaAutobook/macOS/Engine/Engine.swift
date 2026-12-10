@@ -944,7 +944,8 @@ final class Engine: ObservableObject {
         }
         for i in retrying {
             var b = entries[i].booking!
-            b.outcome += ". Still trying every 30 s; you'll get an update."
+            b.outcome = Self.retryingAlert(b, day: Self.shortDay(group[i].occurrence.occursAt),
+                                           rescheduled: group[i].occurrence.isRescheduled)
             entries[i].booking = b
         }
         record(entries)
@@ -954,7 +955,8 @@ final class Engine: ObservableObject {
             Task { await keepTrying(o, entryId: id) }
         }
         for e in entries where e.booking != nil {
-            Notifier.post("\(e.booking!.booked ? "✅" : "❌") \(e.className) · \(e.occursAt.formatted(.dateTime.weekday().month().day()))",
+            let mark = e.booking!.outcome.hasPrefix("❌") ? "" : e.booking!.booked ? "✅ " : "❌ "
+            Notifier.post("\(mark)\(e.className) · \(e.occursAt.formatted(.dateTime.weekday().month().day()))",
                           e.booking!.outcome)
         }
 
@@ -1136,35 +1138,33 @@ final class Engine: ObservableObject {
     /// opening second shouldn't cost the class (friends' Macs have no GitHub
     /// backup). Stops when the seat is ours, the class is full, or it starts.
     private func keepTrying(_ o: Opening, entryId: UUID) async {
-        var tries = 0
-        var pace = Self.retryDelay(sinceOpen: 0)
+        // Quiet while it tries: the opening's alert already said it would; the
+        // next alert is the result (booked, or stopped because full or started).
         while true {
-            let next = Self.retryDelay(sinceOpen: Date().timeIntervalSince(o.openAt))
-            if next != pace {   // slowing down: say how it's going
-                pace = next
-                notice(o, entryId, Self.retryStatus(tries: tries, sinceOpen: Date().timeIntervalSince(o.openAt), pace: pace))
-            }
-            await sleep(until: Date().addingTimeInterval(pace))
+            await sleep(until: Date().addingTimeInterval(Self.retryDelay(sinceOpen: Date().timeIntervalSince(o.openAt))))
             guard !WatchOnly.isOn else { return }
             guard o.occurrence.occursAt > Date() else {
-                return notice(o, entryId, "⛔ Not booked: the class has started. Stopped after \(Self.tries(tries)).")
+                return notice(o, entryId, "⛔ Not booked: the class started. Your Mac stopped trying.")
             }
             while isFiring { await sleep(until: Date().addingTimeInterval(5)) }   // never compete with an opening
             guard let s = await Self.sample(o, index: 0).1 else { continue }      // YMCA still unreachable
-            if s.isJoined { return retryWon(o, entryId: entryId, nil, tries: tries) }
-            if s.isFull { return notice(o, entryId, "⛔ Not booked: the class is full. Stopped after \(Self.tries(tries)).") }
-            tries += 1
+            if s.isJoined { return retryWon(o, entryId: entryId, nil) }
+            if s.isFull { return notice(o, entryId, "⛔ Not booked: the class filled up. Your Mac stopped trying.") }
             let r = await Self.book(o)
-            if r.booked { return retryWon(o, entryId: entryId, r, tries: tries) }
+            if r.booked { return retryWon(o, entryId: entryId, r) }
         }
     }
 
-    nonisolated static func tries(_ n: Int) -> String { n == 1 ? "1 try" : "\(n) tries" }
+    /// The opening's alert when the Mac will keep trying: plain words, not the
+    /// attempt log ("gave up after 6 attempts (last: …)").
+    nonisolated static func retryingAlert(_ b: ShadowEntry.BookingLog, day: String, rescheduled: Bool) -> String {
+        let why = rescheduled ? "the YMCA isn't taking bookings for it yet"
+            : b.attempts.last?.repliedAt == nil ? "the YMCA didn't answer" : "the YMCA said no"
+        return "❌ Couldn't book \(day) when it opened (\(why)). Your Mac will keep trying until you're in."
+    }
 
-    /// The update sent when the retries slow down (10 minutes and 2 hours in).
-    nonisolated static func retryStatus(tries n: Int, sinceOpen t: TimeInterval, pace: TimeInterval) -> String {
-        let took = t < 3600 ? "\(Int(t / 60)) min" : "\(Int(t / 3600)) h"
-        return "⏳ Still not booked after \(tries(n)) in \(took). Now trying every \(Int(pace / 60)) min until you're in, it's full or it starts."
+    nonisolated static func shortDay(_ d: Date) -> String {
+        d.formatted(.dateTime.weekday(.abbreviated).month(.defaultDigits).day())
     }
 
     /// A retry status: on this Mac's banner, in the booking log, and on the
@@ -1180,7 +1180,7 @@ final class Engine: ObservableObject {
         pushToCloudSoon()
     }
 
-    private func retryWon(_ o: Opening, entryId: UUID, _ r: ShadowEntry.BookingLog?, tries: Int) {
+    private func retryWon(_ o: Opening, entryId: UUID, _ r: ShadowEntry.BookingLog?) {
         let mins = max(1, Int(Date().timeIntervalSince(o.openAt) / 60))
         let outcome = "Booked by your Mac on a later try, \(mins) min after booking opened"
         if let i = log.firstIndex(where: { $0.id == entryId }) {
@@ -1193,9 +1193,7 @@ final class Engine: ObservableObject {
             log[i] = e
         }
         noteBooked([(o.occurrence, o.klass.locationIds.first ?? 0)])
-        notice(o, entryId, r == nil
-               ? "✅ You're in: an earlier try went through (found \(mins) min after booking opened)."
-               : "✅ Booked on retry \(tries), \(mins) min after booking opened.")
+        notice(o, entryId, "✅ You're in. Booked on a later try, \(mins) min after it opened.")
     }
 
     private func sleep(until date: Date) async {

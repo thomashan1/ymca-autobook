@@ -336,8 +336,9 @@ actor CloudStore {
             // don't list it as another booking window, only show the banner.
             for (k, n) in (e.notices ?? []).enumerated() where n.at > Date().addingTimeInterval(-3 * 86400) {
                 let name = "\(e.id.uuidString)-r\(k)"
+                // The banner's title: the class and its day, e.g. "BODYPUMP · Thu, 12/17".
                 add("Opening", name, [
-                    "className": e.className as NSString, "verdict": n.text as NSString,
+                    "className": "\(e.className) · \(Engine.shortDay(e.occursAt))" as NSString, "verdict": n.text as NSString,
                     "occursAt": e.occursAt as NSDate, "openAt": e.openAt as NSDate,
                     "alertId": name as NSString,
                 ])

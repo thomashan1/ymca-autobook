@@ -127,6 +127,14 @@ struct ShadowEntry: Codable, Identifiable, Sendable {
     var error: String?
     /// Present when this opening was booked for real, not just shadowed.
     var booking: BookingLog?
+    /// Status updates from the background retries after a failed opening; each
+    /// reaches the iPhone as its own alert.
+    var notices: [Notice]?
+
+    struct Notice: Codable, Sendable {
+        let at: Date
+        let text: String
+    }
 
     struct BookingLog: Codable, Sendable {
         struct Attempt: Codable, Sendable {

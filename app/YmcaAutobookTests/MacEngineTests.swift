@@ -319,6 +319,13 @@ final class BookingRetryTests: XCTestCase {
         XCTAssertEqual(Engine.retryDelay(sinceOpen: 3 * 3600), 1800)
     }
 
+    func testRetryStatusWords() {
+        XCTAssertEqual(Engine.retryStatus(tries: 20, sinceOpen: 601, pace: 300),
+                       "⏳ Still not booked after 20 tries in 10 min. Now trying every 5 min until you're in, it's full or it starts.")
+        XCTAssertEqual(Engine.retryStatus(tries: 1, sinceOpen: 7201, pace: 1800),
+                       "⏳ Still not booked after 1 try in 2 h. Now trying every 30 min until you're in, it's full or it starts.")
+    }
+
     func testOpeningFollowUpsKeepASeatARetryWon() {
         let at = Date()
         var won = ShadowEntry(classKey: "k", className: "BODYPUMP", occurrenceId: 1, occursAt: at, openAt: at, away: false)
@@ -330,6 +337,9 @@ final class BookingRetryTests: XCTestCase {
         XCTAssertEqual(Engine.merged(stale, over: won).booking?.booked, true)
         XCTAssertEqual(Engine.merged(won, over: stale).booking?.booked, true)
         XCTAssertEqual(Engine.merged(stale, over: stale).booking?.booked, false)
+        var noted = stale
+        noted.notices = [.init(at: at, text: "⏳")]
+        XCTAssertEqual(Engine.merged(stale, over: noted).notices?.count, 1)
     }
 }
 #endif

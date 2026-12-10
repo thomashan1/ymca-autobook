@@ -40,7 +40,11 @@ api("POST", f"/v1/betaGroups/{friends['id']}/relationships/builds", {"data": [{"
 if notes_path:
     # Only what's new since the last build friends got: the version's notes keep
     # growing, and the Mac and GitHub release still show all of them.
-    lines = [l for l in open(notes_path).read().strip().splitlines() if l.strip()]
+    # TestFlight refuses emoji in "What to Test" (seen 12/10: ✅ ❌ 😊); drop them.
+    import re, unicodedata
+    clean = lambda l: re.sub(r"\s{2,}", " ", "".join(c for c in l if unicodedata.category(c) not in ("So", "Cs", "Mn")
+                                                     or c in "\u2013\u2014")).replace(" :", ":").strip()
+    lines = [clean(l) for l in open(notes_path).read().strip().splitlines() if clean(l)]
     version = api("GET", f"/v1/builds/{build['id']}/preReleaseVersion")["data"]["attributes"]["version"]
     earlier = api("GET", "/v1/builds?" + urllib.parse.urlencode({
         "filter[app]": app, "filter[preReleaseVersion.version]": version, "filter[betaGroups]": friends["id"],

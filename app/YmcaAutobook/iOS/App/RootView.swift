@@ -14,6 +14,8 @@ struct RootView: View {
 
     // Initial tab, overridable via launch arg `-screenshotTab N` (for screenshots).
     @State private var tab = UserDefaults.standard.integer(forKey: "screenshotTab")
+    /// Launch arg `-screenshotCheckIn 2` opens the code full screen (for screenshots).
+    @State private var showCheckIn = UserDefaults.standard.integer(forKey: "screenshotCheckIn") == 2
 
     var body: some View {
         TabView(selection: $tab) {
@@ -46,6 +48,9 @@ struct RootView: View {
         // So does coming back to the app: the Mac may have booked while it was
         // in the background, and not everyone opens it from the alert.
         .onChange(of: scenePhase) { _, phase in if phase == .active { reloadFromMac() } }
+        // An arrival alert, or the Schedule's QR button: the check-in code.
+        .onReceive(NotificationCenter.default.publisher(for: .showCheckIn)) { _ in showCheckIn = true }
+        .fullScreenCover(isPresented: $showCheckIn) { CheckInCodeView() }
         .sheet(isPresented: .constant(!auth.isConnected && !SampleMode.active)) {
             SettingsView(onboarding: true)
                 .interactiveDismissDisabled()

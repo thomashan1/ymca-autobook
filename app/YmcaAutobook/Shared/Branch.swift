@@ -30,6 +30,20 @@ struct Branch: Hashable, Identifiable, Codable, Sendable {
 
     static func name(_ id: Int) -> String { Branch(id).name }
 
+    /// Where the branch is (from its street address), for the iPhone's arrival alert.
+    var coordinate: (latitude: Double, longitude: Double)? { Self.coordinates[id] }
+    private static let coordinates: [Int: (Double, Double)] = [
+        1384: (37.33767, -121.92035),   // 1717 The Alameda, San Jose
+        1385: (37.37065, -122.07919),   // 2400 Grant Rd, Mountain View
+        1386: (37.46518, -122.14256),   // 550 Bell St, East Palo Alto
+        1387: (37.34279, -121.80830),   // 1975 S White Rd, San Jose
+        1388: (37.32585, -122.03770),   // 20803 Alves Dr, Cupertino
+        1389: (37.42845, -122.11656),   // 3412 Ross Rd, Palo Alto
+        1390: (37.47056, -122.22656),   // 1445 Hudson St, Redwood City
+        1391: (37.24503, -121.85966),   // 5632 Santa Teresa Blvd, San Jose
+        1392: (37.27580, -121.99333),   // 13500 Quito Rd, Saratoga
+    ]
+
     init(from decoder: Decoder) throws { id = try decoder.singleValueContainer().decode(Int.self) }
     func encode(to encoder: Encoder) throws {
         var c = encoder.singleValueContainer()

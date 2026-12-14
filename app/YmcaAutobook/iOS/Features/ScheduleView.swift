@@ -17,6 +17,7 @@ struct ScheduleView: View {
     @ObservedObject private var cloud = CloudSource.shared
     /// iPad: the two-week calendar fits above the list, so it stays.
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @ObservedObject private var checkIn = CheckIn.shared
 
     private static let daysAhead = 14
     @State private var detail: Row?
@@ -153,6 +154,13 @@ struct ScheduleView: View {
             }
             .navigationTitle("Schedule")
             .toolbar {
+                if checkIn.number != nil {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { NotificationCenter.default.post(name: .showCheckIn, object: nil) } label: {
+                            Label("Check-in code", systemImage: "qrcode")
+                        }
+                    }
+                }
                 // The iPad shows the calendar above the list; the iPhone has no
                 // room, so it's a tap away, full screen and zoomable.
                 if sizeClass != .regular {

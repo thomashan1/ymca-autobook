@@ -35,6 +35,8 @@ actor CloudStore {
         /// Upcoming sessions at both branches, for picking on the iPhone. nil
         /// until the first plan since launch, like `bookings`.
         var schedule: [ScheduleItem]? = nil
+        /// "Class in 10 min" alerts already sent (each one is an alert record).
+        var reminders: [ClassReminder] = []
         var status: MacStatus
     }
 
@@ -343,6 +345,15 @@ actor CloudStore {
                     "alertId": name as NSString,
                 ])
             }
+        }
+        // A class reminder is an alert-only Opening record, like a retry status:
+        // no classKey, so phones (old builds too) only show the banner.
+        for r in s.reminders where r.sentAt > Date().addingTimeInterval(-86400) {
+            let name = "remind-\(r.occurrenceId)"
+            add("Opening", name, [
+                "className": r.title as NSString, "verdict": r.text as NSString,
+                "occursAt": r.occursAt as NSDate, "openAt": r.sentAt as NSDate, "alertId": name as NSString,
+            ])
         }
         for st in s.stats {
             var f: [String: CKRecordValue?] = [:]

@@ -405,6 +405,7 @@ struct GeneralSettings: View {
     @State private var loginError: String?
     @State private var notifications = "…"
     @State private var showLog = false
+    @AppStorage(ClassReminders.key) private var remind = true
 
     var body: some View {
         Form {
@@ -432,6 +433,9 @@ struct GeneralSettings: View {
             Section("Notifications") {
                 Labeled("Status", value: notifications)
                 Text("A notification per opening with the booking result, plus a warning if the YMCA can't be reached.")
+                    .font(.caption).foregroundStyle(.secondary).wrapsOnMacOS12()
+                Toggle("Remind me 10 min before each class", isOn: $remind)
+                Text("On your iPhone and Apple Watch, with how many spots are taken, e.g. \u{201C}18 of 20 spots taken (2 open).\u{201D} Needs this Mac awake.")
                     .font(.caption).foregroundStyle(.secondary).wrapsOnMacOS12()
             }
             Section("iCloud (for the iPhone app)") {

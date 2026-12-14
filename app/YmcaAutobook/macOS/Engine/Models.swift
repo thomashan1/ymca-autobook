@@ -255,3 +255,14 @@ extension ShadowEntry {
     }
 }
 #endif
+
+#if os(macOS)
+/// A "class in 10 minutes" alert the Mac sent, with the spots taken at the time.
+struct ClassReminder: Codable, Sendable, Equatable {
+    let occurrenceId: Int
+    let occursAt: Date
+    let sentAt: Date
+    let title: String
+    let text: String
+}
+#endif

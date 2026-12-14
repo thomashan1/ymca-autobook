@@ -257,6 +257,8 @@ struct Occurrence: Identifiable, Hashable, Sendable {
     let lockVersion: Int
     let capacity: Int
     let waitlist: Int
+    /// People signed up (the YMCA's `attended_clients_count`, despite the name).
+    var signedUp = 0
     let durationMinutes: Int
     /// Scheduled, Rescheduled, Completed… The YMCA won't take bookings for a
     /// session it has marked Rescheduled (it answers a bare HTTP 422).
@@ -282,6 +284,7 @@ struct Occurrence: Identifiable, Hashable, Sendable {
         lockVersion = d["lock_version"] as? Int ?? 0
         capacity = d["service_group_size"] as? Int ?? 0
         waitlist = d["total_on_waiting_list"] as? Int ?? 0
+        signedUp = d["attended_clients_count"] as? Int ?? 0
         durationMinutes = (d["duration_in_hours"] as? Int ?? 0) * 60 + (d["duration_in_minutes"] as? Int ?? 0)
         status = d["status"] as? String ?? ""
     }

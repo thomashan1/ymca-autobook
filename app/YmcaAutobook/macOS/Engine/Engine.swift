@@ -60,6 +60,9 @@ final class Engine: ObservableObject {
     private var cloudPush: Task<Void, Never>?
 
     private var loop: Task<Void, Never>?
+    private var reminderLoop: Task<Void, Never>?
+    /// "Class in 10 min" alerts sent in the last day (kept so each goes out once).
+    private(set) var reminders: [ClassReminder] = ClassReminders.load()
     /// True from warm-up through the follow-up reads; edits must not cancel that.
     private var isFiring = false
     private var lastFailureNotice: Date?
@@ -723,6 +726,7 @@ final class Engine: ObservableObject {
         let snap = CloudStore.Snapshot(
             classes: classes, awayRanges: awayRanges, swaps: swaps, log: log, stats: slotStats(), bookings: bookings,
             picks: picks, skips: skips, schedule: schedule,
+            reminders: reminders.filter { !$0.text.isEmpty },
             status: .init(updatedAt: Date(), status: status, signedInAs: signedInAs,
                           liveClasses: classes.count,
                           nextOpening: openings.first?.openAt,
@@ -746,6 +750,42 @@ final class Engine: ObservableObject {
     func start() {
         loop?.cancel()
         loop = Task { await run() }
+        reminderLoop?.cancel()
+        reminderLoop = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.remindDue()
+                try? await Task.sleep(nanoseconds: 20 * 1_000_000_000)
+            }
+        }
+    }
+
+    // MARK: Class in 10 minutes
+
+    /// Ten minutes before each class you're in: a fresh read of the session and an
+    /// alert on the iPhone (and so the Apple Watch) with the spots taken. Only the
+    /// Mac can do this: the phone has no YMCA login and can't run on a timer.
+    private func remindDue() async {
+        guard ClassReminders.isOn, !WatchOnly.isOn, !MacSample.active else { return }
+        let now = Date()
+        let due = (bookings ?? []).filter { b in
+            ClassReminders.isDue(b.occursAt, now: now) && !reminders.contains { $0.occurrenceId == b.occurrenceId }
+        }
+        for b in due {
+            while isFiring { await sleep(until: Date().addingTimeInterval(5)) }   // never compete with an opening
+            guard let occs = try? await FisikalClient.shared.occurrences(
+                locationIds: [b.branchId], since: b.occursAt.addingTimeInterval(-60), till: b.occursAt.addingTimeInterval(60)),
+                  let o = occs.first(where: { $0.id == b.occurrenceId }) else { continue }   // try again in 20 s
+            var r = ClassReminder(occurrenceId: b.occurrenceId, occursAt: b.occursAt, sentAt: Date(), title: "", text: "")
+            if o.isJoined {
+                let (title, text) = ClassReminders.words(name: b.name, occursAt: b.occursAt, now: Date(), taken: o.signedUp,
+                                                         capacity: o.capacity, waitlist: o.waitlist, branch: Branch.name(b.branchId))
+                r = ClassReminder(occurrenceId: r.occurrenceId, occursAt: r.occursAt, sentAt: r.sentAt, title: title, text: text)
+            }
+            // Cancelled since the last plan: remember it with no words, so no alert.
+            reminders = ClassReminders.pruned(reminders + [r], now: Date())
+            ClassReminders.save(reminders)
+        }
+        if !due.isEmpty { await pushToCloud() }
     }
 
     private func run() async {
@@ -1202,6 +1242,50 @@ final class Engine: ObservableObject {
             if remaining <= 0 { return }
             try? await Task.sleep(nanoseconds: UInt64(min(remaining, 30) * 1_000_000_000))
         }
+    }
+}
+/// The "class in 10 minutes" alert: when, what it says, and the Settings switch.
+enum ClassReminders {
+    static let key = "classReminders"
+    /// On unless turned off in Settings.
+    static var isOn: Bool { UserDefaults.standard.object(forKey: key) as? Bool ?? true }
+    static let lead: TimeInterval = 600
+
+    /// From 10 minutes before until 2 minutes before: a Mac that wakes later than
+    /// that lets it go rather than alert as the class starts.
+    static func isDue(_ occursAt: Date, now: Date) -> Bool {
+        let t = occursAt.timeIntervalSince(now)
+        return t <= lead && t > 120
+    }
+
+    /// "Vinyasa Yoga in 10 min · 10:15" / "Full: 28 of 28 taken, 3 on the waitlist. Southwest."
+    static func words(name: String, occursAt: Date, now: Date, taken: Int, capacity: Int, waitlist: Int,
+                      branch: String) -> (title: String, text: String) {
+        let mins = max(1, Int((occursAt.timeIntervalSince(now) / 60).rounded()))
+        let time = occursAt.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+        let spots: String
+        if capacity <= 0 {
+            spots = "\(taken) signed up."
+        } else if taken >= capacity {
+            spots = "Full: \(taken) of \(capacity) taken" + (waitlist > 0 ? ", \(waitlist) on the waitlist." : ".")
+        } else {
+            spots = "\(taken) of \(capacity) spots taken (\(capacity - taken) open)."
+        }
+        return ("\(name) in \(mins) min · \(time)", "\(spots) \(branch).")
+    }
+
+    static func pruned(_ rs: [ClassReminder], now: Date) -> [ClassReminder] {
+        rs.filter { $0.sentAt > now.addingTimeInterval(-86400) }
+    }
+
+    static func load() -> [ClassReminder] {
+        (UserDefaults.standard.data(forKey: "sentReminders"))
+            .flatMap { try? JSONDecoder().decode([ClassReminder].self, from: $0) }
+            .map { pruned($0, now: Date()) } ?? []
+    }
+
+    static func save(_ rs: [ClassReminder]) {
+        UserDefaults.standard.set(try? JSONEncoder().encode(rs), forKey: "sentReminders")
     }
 }
 #endif

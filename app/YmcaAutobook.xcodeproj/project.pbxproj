@@ -268,6 +268,8 @@
 				"INFOPLIST_FILE[sdk=macosx*]" = Config/macOS-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "YMCA Booker";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				"INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphone*]" = "To scan the barcode on your YMCA card.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription[sdk=iphone*]" = "To show your check-in code when you arrive at a YMCA you picked. Your location stays on this device.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;
@@ -308,6 +310,8 @@
 				"INFOPLIST_FILE[sdk=macosx*]" = Config/macOS-Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "YMCA Booker";
 				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				"INFOPLIST_KEY_NSCameraUsageDescription[sdk=iphone*]" = "To scan the barcode on your YMCA card.";
+				"INFOPLIST_KEY_NSLocationWhenInUseUsageDescription[sdk=iphone*]" = "To show your check-in code when you arrive at a YMCA you picked. Your location stays on this device.";
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UILaunchScreen_Generation[sdk=iphonesimulator*]" = YES;

@@ -23,10 +23,21 @@ struct SettingsView: View {
     @State private var refreshNote: String?
     @State private var authError: String?
     @State private var connecting = false
+    /// Launch arg `-screenshotCheckIn 1` opens Check-in code (for screenshots).
+    @State private var openCheckIn = UserDefaults.standard.integer(forKey: "screenshotCheckIn") == 1
 
     var body: some View {
         NavigationStack {
             Form {
+                if !onboarding {
+                    Section {
+                        Button { openCheckIn = true } label: {
+                            Label("Check-in code", systemImage: "qrcode")
+                        }
+                    } footer: {
+                        Text("Your YMCA check-in QR code, and an alert that brings it up when you arrive at a YMCA you pick.")
+                    }
+                }
                 if auth.isCloud || SampleMode.active {
                     Section {
                         MacsList(macs: SampleMode.active ? Self.sampleMacs : cloud.macs)
@@ -55,6 +66,7 @@ struct SettingsView: View {
                 advancedSection
             }
             .navigationTitle(onboarding ? "Connect" : "Settings")
+            .navigationDestination(isPresented: $openCheckIn) { CheckInSettings() }
         }
     }
 

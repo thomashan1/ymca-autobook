@@ -51,7 +51,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        await MainActor.run { NotificationCenter.default.post(name: .cloudChanged, object: nil) }
+        let checkIn = response.notification.request.content.userInfo["checkIn"] as? Bool == true
+        await MainActor.run {
+            NotificationCenter.default.post(name: checkIn ? .showCheckIn : .cloudChanged, object: nil)
+        }
     }
 }
 #endif

@@ -57,6 +57,20 @@ final class CloudRecordsTests: XCTestCase {
         XCTAssertEqual(recs.compactMap(Cloud.Opening.init).count, 1)
     }
 
+    func testClassRemindersAlertWithoutJoiningTheHistory() throws {
+        var s = snapshot()
+        s.reminders = [ClassReminder(occurrenceId: 308688, occursAt: occursAt, sentAt: Date(),
+                                     title: "BODYPUMP in 10 min · 9:00", text: "Full: 30 of 30 taken. Southwest."),
+                       ClassReminder(occurrenceId: 1, occursAt: occursAt, sentAt: Date().addingTimeInterval(-2 * 86400),
+                                     title: "old", text: "old")]
+        let recs = records(s, "Opening")
+        XCTAssertEqual(recs.count, 2)
+        let r = try XCTUnwrap(recs.first { ($0["alertId"] as? String) == "remind-308688" })
+        XCTAssertEqual(r["className"] as? String, "BODYPUMP in 10 min · 9:00")
+        XCTAssertEqual(r["verdict"] as? String, "Full: 30 of 30 taken. Southwest.")
+        XCTAssertNil(Cloud.Opening(r))
+    }
+
     func testPicksSkipsAndScheduleRoundTrip() throws {
         let p = ClassPick(occurrenceId: 401, name: "BODYCOMBAT", occursAt: occursAt,
                           openAt: occursAt.addingTimeInterval(-167 * 3600), branchId: 1388, room: "", trainer: "Sam")

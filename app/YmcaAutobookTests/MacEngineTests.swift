@@ -310,6 +310,33 @@ final class BookingActivityTests: XCTestCase {
     }
 }
 
+/// Ten minutes before each class: an alert with the spots taken.
+final class ClassReminderTests: XCTestCase {
+    let at = Date(timeIntervalSince1970: 1_800_000_000)
+
+    func testDueFromTenToTwoMinutesBefore() {
+        XCTAssertFalse(ClassReminders.isDue(at, now: at.addingTimeInterval(-601)))
+        XCTAssertTrue(ClassReminders.isDue(at, now: at.addingTimeInterval(-600)))
+        XCTAssertTrue(ClassReminders.isDue(at, now: at.addingTimeInterval(-121)))
+        XCTAssertFalse(ClassReminders.isDue(at, now: at.addingTimeInterval(-120)))
+        XCTAssertFalse(ClassReminders.isDue(at, now: at.addingTimeInterval(30)))
+    }
+
+    func testWords() {
+        let time = at.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+        let open = ClassReminders.words(name: "TRX", occursAt: at, now: at.addingTimeInterval(-600), taken: 18,
+                                        capacity: 20, waitlist: 0, branch: "Northwest")
+        XCTAssertEqual(open.title, "TRX in 10 min · \(time)")
+        XCTAssertEqual(open.text, "18 of 20 spots taken (2 open). Northwest.")
+        let full = ClassReminders.words(name: "Vinyasa Yoga", occursAt: at, now: at.addingTimeInterval(-430), taken: 28,
+                                        capacity: 28, waitlist: 3, branch: "Southwest")
+        XCTAssertEqual(full.title, "Vinyasa Yoga in 7 min · \(time)")
+        XCTAssertEqual(full.text, "Full: 28 of 28 taken, 3 on the waitlist. Southwest.")
+        XCTAssertEqual(ClassReminders.words(name: "X", occursAt: at, now: at, taken: 28, capacity: 28, waitlist: 0,
+                                            branch: "Southwest").text, "Full: 28 of 28 taken. Southwest.")
+    }
+}
+
 /// After a failed opening the Mac keeps trying in the background.
 final class BookingRetryTests: XCTestCase {
     func testRetryPace() {

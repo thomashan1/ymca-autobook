@@ -36,7 +36,9 @@ if build["attributes"]["processingState"] != "VALID":
     raise SystemExit(f"Build {build_number} is still {build['attributes']['processingState']}; try again in a few minutes")
 groups = api("GET", f"/v1/apps/{app}/betaGroups?fields[betaGroups]=name,isInternalGroup,publicLinkEnabled")["data"]
 friends = next(g for g in groups if not g["attributes"]["isInternalGroup"] and g["attributes"]["publicLinkEnabled"])
-api("POST", f"/v1/betaGroups/{friends['id']}/relationships/builds", {"data": [{"type": "builds", "id": build["id"]}]})
+# From the build's side: the group's side (/v1/betaGroups/{id}/relationships/builds)
+# started answering 404 for valid builds on 2026-12-17.
+api("POST", f"/v1/builds/{build['id']}/relationships/betaGroups", {"data": [{"type": "betaGroups", "id": friends["id"]}]})
 if notes_path:
     # Only what's new since the last build friends got: the version's notes keep
     # growing, and the Mac and GitHub release still show all of them.

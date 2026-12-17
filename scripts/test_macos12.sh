@@ -7,7 +7,9 @@
 # Checks: the app installs and opens; it reports the build in the .dmg; the sample
 # data screenshots of Schedule, Classes and Settings come out (in <release
 # dir>/macos12/); and after a real restart with "Reopen windows" on, exactly one
-# copy runs (macOS 12 once started two, and both would book).
+# copy runs (macOS 12 once started two, and both would book); a copy opened from
+# Downloads moves itself into Applications (into a stand-in folder), and with the same
+# build already there opens that one instead, leaving it in place.
 #
 # The VM (~/VMs/ymca-macos12, about 18 GB; YB_VM moves it) is macOS 12.6 with
 # one account, "tester", password "test". To make it again on an Apple Silicon Mac:
@@ -67,6 +69,11 @@ echo "== Restart with Reopen windows on"
 vm "click 26 11"; sleep 2; vm "click 47 217"; sleep 3; shot restart; vm "click 795 302"
 login 70
 guest count; sleep 12; shot after-restart
+echo "== Move to Applications, from a copy in Downloads"
+guest prompt; sleep 20; shot move-prompt
+guest move; sleep 60; shot after-move
+echo "== The disk image window"
+guest dmg; sleep 10; shot dmg-window
 echo "== Shut down"
 guest stop
 for _ in $(seq 120); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
@@ -85,6 +92,10 @@ FAIL=""
 [ "$(r build)" = "$WANT" ] || FAIL="$FAIL; installed build is $(r build), not $WANT"
 [ "$(r copies_after_install)" = 1 ] || FAIL="$FAIL; $(r copies_after_install) copies running after install"
 [ "$(r copies_after_restart)" = 1 ] || FAIL="$FAIL; $(r copies_after_restart) copies running after restart"
+[ "$(r moved)/$(r download_left)/$(r running_moved)" = "yes/no/1" ] \
+  || FAIL="$FAIL; move to Applications: moved=$(r moved) download_left=$(r download_left) running=$(r running_moved)"
+[ "$(r installed_kept)/$(r download_left_2)/$(r running_installed)/$(r copies_after_move)" = "yes/no/1/1" ] \
+  || FAIL="$FAIL; open the installed one: kept=$(r installed_kept) download_left=$(r download_left_2) running=$(r running_installed) copies=$(r copies_after_move)"
 for tab in schedule classes settings; do [ -f "$T/mac-$tab.png" ] || FAIL="$FAIL; no $tab screenshot"; done
 if [ -n "$FAIL" ]; then echo "FAILED${FAIL}"; exit 1; fi
 echo "$WANT" > "$OUT/macos12-ok"

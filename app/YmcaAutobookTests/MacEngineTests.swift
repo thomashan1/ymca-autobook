@@ -373,4 +373,35 @@ final class BookingRetryTests: XCTestCase {
         XCTAssertEqual(Engine.merged(stale, over: noted).notices?.count, 1)
     }
 }
+final class MoveToApplicationsTests: XCTestCase {
+    private let apps = ["/Applications", "/Users/a/Applications"]
+
+    private func plan(_ path: String, installed: String? = nil, own: String = "20261217.1") -> MoveToApplications.Plan {
+        MoveToApplications.plan(appPath: path, applications: apps, installedBuild: installed, ownBuild: own)
+    }
+
+    func testStaysWhereItBelongs() {
+        XCTAssertEqual(plan("/Applications/YMCA Booker.app"), .stay)
+        XCTAssertEqual(plan("/Users/a/Applications/YMCA Booker.app"), .stay)
+        XCTAssertEqual(plan("/Applications/Gym/YMCA Booker.app"), .stay)
+        XCTAssertEqual(plan("/Users/a/Library/Developer/Xcode/DerivedData/X/Build/Products/Debug/YMCA Booker.app"), .stay)
+        XCTAssertEqual(plan("/tmp/out/app.xcarchive/Products/Applications/YMCA Booker.app"), .stay)
+    }
+
+    func testOffersToMoveFromAnywhereElse() {
+        XCTAssertEqual(plan("/Volumes/YMCA Booker/YMCA Booker.app"), .offerMove)
+        XCTAssertEqual(plan("/Users/a/Downloads/YMCA Booker.app"), .offerMove)
+        XCTAssertEqual(plan("/private/var/folders/x/T/AppTranslocation/ABC/d/YMCA Booker.app"), .offerMove)
+        XCTAssertEqual(plan("/ApplicationsOld/YMCA Booker.app"), .offerMove)
+        // An older copy in Applications gets replaced.
+        XCTAssertEqual(plan("/Users/a/Downloads/YMCA Booker.app", installed: "20261214.2"), .offerMove)
+        XCTAssertEqual(plan("/Users/a/Downloads/YMCA Booker.app", installed: "20261217.1", own: "20261217.10"), .offerMove)
+    }
+
+    func testOpensTheInstalledOneWhenItIsAsNew() {
+        XCTAssertEqual(plan("/Users/a/Downloads/YMCA Booker.app", installed: "20261217.1"), .offerOpenInstalled)
+        XCTAssertEqual(plan("/Users/a/Downloads/YMCA Booker.app", installed: "20261220.1"), .offerOpenInstalled)
+    }
+}
+
 #endif

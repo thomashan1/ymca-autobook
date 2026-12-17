@@ -67,9 +67,15 @@ xcrun stapler staple "$APP"
 
 echo "== Package the .dmg"
 DMG="$OUT/YMCA-Booker-$VERSION.dmg"
-rm -rf "$OUT/dmgroot"; mkdir "$OUT/dmgroot"; ditto "$APP" "$OUT/dmgroot/YMCA Booker.app"
-ln -s /Applications "$OUT/dmgroot/Applications"
-hdiutil create -volname "YMCA Booker" -srcfolder "$OUT/dmgroot" -ov -format UDZO "$DMG" -quiet
+# The window shows the app, an arrow and Applications (scripts/dmg); dmgbuild lays it
+# out without scripting the Finder. Plain window with the same two icons if it can't.
+rm -f "$DMG"
+python3 -m venv "$OUT/dmgvenv" && "$OUT/dmgvenv/bin/pip" install -q "dmgbuild==2.0.0" \
+  && "$OUT/dmgvenv/bin/dmgbuild" -s "$HERE/scripts/dmg/dmg_settings.py" -D app="$APP" -D dir="$HERE/scripts/dmg" "YMCA Booker" "$DMG" \
+  || { echo "!! dmgbuild failed; packaging a plain .dmg"
+       rm -rf "$OUT/dmgroot"; mkdir "$OUT/dmgroot"; ditto "$APP" "$OUT/dmgroot/YMCA Booker.app"
+       ln -s /Applications "$OUT/dmgroot/Applications"
+       hdiutil create -volname "YMCA Booker" -srcfolder "$OUT/dmgroot" -ov -format UDZO "$DMG" -quiet; }
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 xcrun notarytool submit "$DMG" "${NOTARY[@]}" --wait
 xcrun stapler staple "$DMG"

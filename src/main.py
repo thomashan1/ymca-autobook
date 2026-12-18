@@ -373,6 +373,40 @@ def book_by_id(context, csrf, occurrence_id: int, book_now: bool = False) -> tup
     return False, f"{label}\nGave up after {MAX_RETRY_ATTEMPTS} attempts. Last: {last}"
 
 
+def _class_dates(cfg, klass, now=None, days=LIST_WINDOW_DAYS) -> list:
+    """Local dates in the next `days` days the class would fall on, not yet started."""
+    zone = ZoneInfo(cfg["timezone"])
+    now = (now or datetime.now(timezone.utc)).astimezone(zone)
+    dow = fisikal._WEEKDAYS[klass["weekday"].lower()[:3]]
+    h, m = (int(x) for x in klass["start"].split(":"))
+    out = []
+    for i in range(days + 1):
+        d = (now + timedelta(days=i)).date()
+        if d.weekday() != dow:
+            continue
+        if datetime(d.year, d.month, d.day, h, m, tzinfo=zone) <= now:
+            continue
+        out.append(d)
+    return out
+
+
+def _all_upcoming_dates_off(cfg, klass, away_ranges, skip_dates, now=None) -> bool:
+    """True when every upcoming date of the class is an away day (not excepted) or skipped."""
+    dates = _class_dates(cfg, klass, now=now)
+    if not dates:
+        return False
+
+    def off(d) -> bool:
+        if skip_dates and d in skip_dates:
+            return True
+        for rng in away_ranges or []:
+            if rng.start <= d <= rng.end and klass["key"] not in rng.except_keys:
+                return True
+        return False
+
+    return all(off(d) for d in dates)
+
+
 def book(context, csrf, cfg, klass, dry_run: bool, book_now: bool,
          away_ranges: list | None = None, on_date=None,
          skip_dates: set | None = None) -> tuple[bool, str]:
@@ -381,6 +415,12 @@ def book(context, csrf, cfg, klass, dry_run: bool, book_now: bool,
 
     target = pick_target(context, csrf, cfg, klass, on_date=on_date)
     if not target:
+        # The YMCA lists no class on days it's closed (12/25, 1/1). When every
+        # date this class could fall on is an away day or skipped anyway,
+        # nothing was missed — don't send a failure alert for it.
+        if on_date is None and _all_upcoming_dates_off(cfg, klass, away_ranges, skip_dates):
+            return True, (f"No '{label}' listed on its upcoming dates, but they're all "
+                          f"away days or skipped — nothing to book.")
         return False, f"No upcoming bookable occurrence found for {label}."
 
     # Dropped for a one-off swap (src/swaps.py): a skip-only swap, or one whose
